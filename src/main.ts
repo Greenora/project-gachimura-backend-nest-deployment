@@ -8,6 +8,8 @@ import { configurePublicUploads } from './config/public-uploads';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  app.useBodyParser('json', { limit: '15mb' });
+  app.useBodyParser('urlencoded', { extended: true, limit: '15mb' });
   configurePublicUploads(app);
 
   // 전역 유효성 검사 파이프 설정
