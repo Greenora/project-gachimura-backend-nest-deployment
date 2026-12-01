@@ -1,6 +1,7 @@
 import { Controller, Post, Body } from '@nestjs/common';
 import { RecipeChatService } from './recipe-chat.service';
 import { RecommendRecipeDto } from './dto/recommend-recipe.dto';
+import { ScanIngredientsDto } from './dto/scan-ingredients.dto';
 import { ApiTags, ApiOperation, ApiBody, ApiResponse } from '@nestjs/swagger';
 
 @ApiTags('recipe-chat')
@@ -55,5 +56,26 @@ export class RecipeChatController {
   })
   async recommend(@Body() dto: RecommendRecipeDto) {
     return this.recipeChatService.recommendRecipe(dto);
+  }
+
+  @Post('scan-ingredients')
+  @ApiOperation({
+    summary: '사진 식재료 AI 스캔',
+    description: '업로드된 사진(냉장고/식재료)을 Gemini Vision AI가 분석하여 식별된 식재료 목록을 반환합니다.',
+  })
+  @ApiBody({
+    type: ScanIngredientsDto,
+  })
+  @ApiResponse({
+    status: 200,
+    description: '식재료 스캔 성공',
+    schema: {
+      example: {
+        ingredients: ['토마토', '계란', '대파', '양파'],
+      },
+    },
+  })
+  async scanIngredients(@Body() dto: ScanIngredientsDto) {
+    return this.recipeChatService.scanIngredients(dto);
   }
 }

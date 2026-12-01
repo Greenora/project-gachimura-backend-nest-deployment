@@ -5,9 +5,12 @@ import { ValidationPipe } from '@nestjs/common';
 import { corsOrigins } from './config/cors';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { configurePublicUploads } from './config/public-uploads';
+import { json, urlencoded } from 'express';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  app.use(json({ limit: '15mb' }));
+  app.use(urlencoded({ extended: true, limit: '15mb' }));
   configurePublicUploads(app);
 
   // 전역 유효성 검사 파이프 설정
