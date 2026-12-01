@@ -3,6 +3,23 @@ import { ConfigService } from '@nestjs/config';
 import { RecommendRecipeDto } from './dto/recommend-recipe.dto';
 import { ScanIngredientsDto } from './dto/scan-ingredients.dto';
 
+interface GeminiApiResponse {
+  candidates?: Array<{
+    content?: {
+      parts?: Array<{
+        text?: string;
+      }>;
+    };
+  }>;
+}
+
+function getErrorMessage(error: unknown): string {
+  if (error instanceof Error) {
+    return error.message;
+  }
+  return '알 수 없는 오류';
+}
+
 @Injectable()
 export class RecipeChatService {
   private readonly logger = new Logger(RecipeChatService.name);
@@ -134,7 +151,7 @@ export class RecipeChatService {
           throw new Error(`Gemini 응답 오류 (${res.status}): ${errBody}`);
         }
 
-        const data: any = await res.json();
+        const data = (await res.json()) as GeminiApiResponse;
         const responseText: string =
           data.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
 
@@ -144,19 +161,20 @@ export class RecipeChatService {
           .trim();
 
         return JSON.parse(cleanJson) as T;
-      } catch (error: any) {
+      } catch (error: unknown) {
         if (error instanceof HttpException) {
           throw error;
         }
+        const message = getErrorMessage(error);
         if (attempt === maxRetries) {
-          this.logger.error(`Gemini ${contextLabel} 최종 실패`, error?.message);
+          this.logger.error(`Gemini ${contextLabel} 최종 실패`, message);
           throw new HttpException(
-            `${contextLabel} 실패: ${error?.message ?? '알 수 없는 오류'}`,
+            `${contextLabel} 실패: ${message}`,
             HttpStatus.INTERNAL_SERVER_ERROR,
           );
         }
         this.logger.warn(
-          `오류 발생, 재시도 중... (${attempt}/${maxRetries}): ${error?.message}`,
+          `오류 발생, 재시도 중... (${attempt}/${maxRetries}): ${message}`,
         );
         await this.sleep(retryDelayMs);
       }
@@ -209,7 +227,9 @@ export class RecipeChatService {
 
   async scanIngredients(dto: ScanIngredientsDto) {
     const lang = dto.lang === 'japanese' ? '일본어' : '한국어';
-    const { mimeType, base64Data } = this.parseAndValidateBase64Image(dto.image);
+    const { mimeType, base64Data } = this.parseAndValidateBase64Image(
+      dto.image,
+    );
 
     const requestBody = {
       contents: [

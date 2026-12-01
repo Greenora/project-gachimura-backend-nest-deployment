@@ -2,12 +2,23 @@ import { HttpException, HttpStatus, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { RecipeChatService } from './recipe-chat.service';
 
+interface GeminiInlineDataRequest {
+  contents: Array<{
+    parts: Array<{
+      inlineData?: {
+        mimeType: string;
+        data: string;
+      };
+    }>;
+  }>;
+}
+
 describe('RecipeChatService', () => {
   const validPngBase64 =
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
   let service: RecipeChatService;
-  let fetchMock: jest.Mock;
+  let fetchMock: jest.Mock<Promise<Partial<Response>>, [string, RequestInit?]>;
 
   beforeEach(() => {
     jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
@@ -23,7 +34,10 @@ describe('RecipeChatService', () => {
 
     service = new RecipeChatService(configService);
     jest
-      .spyOn(service as unknown as { sleep: (ms: number) => Promise<void> }, 'sleep')
+      .spyOn(
+        service as unknown as { sleep: (ms: number) => Promise<void> },
+        'sleep',
+      )
       .mockResolvedValue(undefined);
 
     fetchMock = jest.fn();
@@ -51,15 +65,20 @@ describe('RecipeChatService', () => {
     fetchMock.mockResolvedValue({
       ok: true,
       status: 200,
-      json: async () => ({
-        candidates: [
-          {
-            content: {
-              parts: [{ text: '```json\n{"ingredients": ["토마토", "달걀"]}\n```' }],
+      json: () =>
+        Promise.resolve({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: '```json\n{"ingredients": ["토마토", "달걀"]}\n```',
+                  },
+                ],
+              },
             },
-          },
-        ],
-      }),
+          ],
+        }),
     });
 
     const multilineDataUrl = `data:image/png;base64,${validPngBase64.slice(0, 20)}\n${validPngBase64.slice(20)}`;
@@ -71,8 +90,10 @@ describe('RecipeChatService', () => {
     expect(result).toEqual({ ingredients: ['토마토', '달걀'] });
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
-    const requestInit = fetchMock.mock.calls[0][1] as { body: string };
-    const sentBody = JSON.parse(requestInit.body);
+    const requestInit = fetchMock.mock.calls[0]?.[1];
+    const rawBody =
+      typeof requestInit?.body === 'string' ? requestInit.body : '{}';
+    const sentBody = JSON.parse(rawBody) as GeminiInlineDataRequest;
     expect(sentBody.contents[0].parts[1].inlineData).toEqual({
       mimeType: 'image/png',
       data: validPngBase64,
@@ -83,7 +104,8 @@ describe('RecipeChatService', () => {
     fetchMock.mockResolvedValue({
       ok: false,
       status: 400,
-      text: async () => '{"error":{"code":400,"message":"INVALID_ARGUMENT"}}',
+      text: () =>
+        Promise.resolve('{"error":{"code":400,"message":"INVALID_ARGUMENT"}}'),
     });
 
     let caughtError: HttpException | undefined;
@@ -106,20 +128,22 @@ describe('RecipeChatService', () => {
       .mockResolvedValueOnce({
         ok: false,
         status: 503,
-        text: async () => '{"error":{"code":503,"status":"UNAVAILABLE"}}',
+        text: () =>
+          Promise.resolve('{"error":{"code":503,"status":"UNAVAILABLE"}}'),
       })
       .mockResolvedValueOnce({
         ok: true,
         status: 200,
-        json: async () => ({
-          candidates: [
-            {
-              content: {
-                parts: [{ text: '{"ingredients": ["대파"]}' }],
+        json: () =>
+          Promise.resolve({
+            candidates: [
+              {
+                content: {
+                  parts: [{ text: '{"ingredients": ["대파"]}' }],
+                },
               },
-            },
-          ],
-        }),
+            ],
+          }),
       });
 
     const result = await service.scanIngredients({
@@ -131,4 +155,3 @@ describe('RecipeChatService', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });
-
